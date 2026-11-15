@@ -222,21 +222,24 @@ export default function DocumentPreview({ docType, lang, data, company, taxMode,
             <tr>
               <th className="py-2 px-3 text-xs font-bold uppercase text-slate-500">{isJa ? (docType === "receipt" ? "明細" : "摘要") : "Description"}</th>
               <th className="py-2 px-3 text-xs font-bold uppercase text-slate-500 text-center w-16">{isJa ? "数量" : "Qty"}</th>
-              <th className="py-2 px-3 text-xs font-bold uppercase text-slate-500 text-right w-24">{isJa ? "単価" : "Unit Price"}</th>
+              <th className="py-2 px-3 text-xs font-bold uppercase text-slate-500 text-right w-24">{isJa ? "単価（税抜）" : "Unit Price"}</th>
               <th className="py-2 px-3 text-xs font-bold uppercase text-slate-500 text-center w-20">{isJa ? "税区分" : "Tax"}</th>
               <th className="py-2 px-3 text-xs font-bold uppercase text-slate-500 text-right w-24">{isJa ? "金額" : "Amount"}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {data.items.map((item, idx) => {
-              const lineAmt = item.unitPrice * item.quantity;
               const cat = item.taxCat || "10";
               const catLabel = isJa ? TAX_CATS[cat].label : TAX_CATS[cat].labelEn;
+              // 内税入力でも明細は税抜で表示する（税込単価と消費税が二重に見える誤解を防ぐ）
+              const div = taxMode === "inclusive" && cat !== "0" ? 1 + TAX_CATS[cat].rate : 1;
+              const unitEx = Math.round(item.unitPrice / div);
+              const lineAmt = Math.round((item.unitPrice * item.quantity) / div);
               return (
                 <tr key={idx}>
                   <td className="py-2.5 px-3 text-sm">{item.name}</td>
                   <td className="py-2.5 px-3 text-sm text-center">{item.quantity}</td>
-                  <td className="py-2.5 px-3 text-sm text-right">{formatCurrency(item.unitPrice)}</td>
+                  <td className="py-2.5 px-3 text-sm text-right">{formatCurrency(unitEx)}</td>
                   <td className="py-2.5 px-3 text-xs text-center text-slate-500">{catLabel}</td>
                   <td className="py-2.5 px-3 text-sm text-right font-medium">{formatCurrency(lineAmt)}</td>
                 </tr>
@@ -248,7 +251,7 @@ export default function DocumentPreview({ docType, lang, data, company, taxMode,
 
       <div className="text-right mb-4">
         <span className="inline-block text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-500">
-          {taxMode === "exclusive" ? (isJa ? "税抜入力（外税）" : "Prices excl. tax") : (isJa ? "税込入力（内税）" : "Prices incl. tax")}
+          {isJa ? "明細は税抜表示・消費税は下記に記載" : "Line amounts excl. tax"}
         </span>
       </div>
 

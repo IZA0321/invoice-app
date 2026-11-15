@@ -114,7 +114,8 @@ export default function PreviewPage() {
   }, [id, autoDownload]);
 
   const items: Item[] = useMemo(() => (doc?.items as Item[]) || [], [doc]);
-  const tc = useMemo(() => calcTax(items, inferTaxMode(items, doc?.total_amount)), [items, doc?.total_amount]);
+  const taxMode = useMemo(() => inferTaxMode(items, doc?.total_amount), [items, doc?.total_amount]);
+  const tc = useMemo(() => calcTax(items, taxMode), [items, taxMode]);
   const totalAmount = doc?.total_amount ?? (tc.subTotal + tc.totalTax + tc.nonTaxable);
   const cfg = DOC_CONFIG[doc?.doc_type || "invoice"];
 
@@ -237,7 +238,7 @@ export default function PreviewPage() {
                   <tr>
                     <th className="py-2 px-3 text-xs font-bold uppercase text-slate-500">{doc.doc_type === "receipt" ? "明細" : "摘要"}</th>
                     <th className="py-2 px-3 text-xs font-bold uppercase text-slate-500 text-center w-16">数量</th>
-                    <th className="py-2 px-3 text-xs font-bold uppercase text-slate-500 text-right w-28">単価</th>
+                    <th className="py-2 px-3 text-xs font-bold uppercase text-slate-500 text-right w-28">単価（税抜）</th>
                     <th className="py-2 px-3 text-xs font-bold uppercase text-slate-500 text-center w-20">税区分</th>
                     <th className="py-2 px-3 text-xs font-bold uppercase text-slate-500 text-right w-28">金額</th>
                   </tr>
@@ -245,13 +246,15 @@ export default function PreviewPage() {
                 <tbody className="divide-y divide-slate-100">
                   {items.length > 0 ? items.map((raw, idx) => {
                     const it = normalizeItem(raw);
+                    // 内税でも明細は税抜で表示（消費税が二重に見える誤解を防ぐ）
+                    const div = taxMode === "inclusive" && it.taxCat !== "0" ? 1 + (TAX_CATS[it.taxCat]?.rate ?? 0.1) : 1;
                     return (
                     <tr key={idx}>
                       <td className="py-2.5 px-3 text-sm">{it.name}</td>
                       <td className="py-2.5 px-3 text-sm text-center">{it.quantity}</td>
-                      <td className="py-2.5 px-3 text-sm text-right">{fmt(it.unitPrice)}</td>
+                      <td className="py-2.5 px-3 text-sm text-right">{fmt(it.unitPrice / div)}</td>
                       <td className="py-2.5 px-3 text-xs text-center text-slate-500">{TAX_CATS[it.taxCat]?.label || it.taxCat}</td>
-                      <td className="py-2.5 px-3 text-sm text-right font-medium">{fmt(it.unitPrice * it.quantity)}</td>
+                      <td className="py-2.5 px-3 text-sm text-right font-medium">{fmt((it.unitPrice * it.quantity) / div)}</td>
                     </tr>
                     );
                   }) : (
