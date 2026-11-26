@@ -122,7 +122,8 @@ export function calcTax(items: Item[], taxMode: TaxMode) {
     }
   });
   const totalTax = tax10 + tax8;
-  const grandTotal = subTotalBeforeTax + totalTax + nonTaxable;
+  // 非課税分は subTotalBeforeTax に含まれているので、ここで足し直さない（二重計上の防止）
+  const grandTotal = subTotalBeforeTax + totalTax;
   return { taxable10, taxable8, tax10, tax8, nonTaxable, subTotalBeforeTax, totalTax, grandTotal };
 }
 
@@ -270,7 +271,7 @@ export default function DocumentPreview({ docType, lang, data, company, taxMode,
             <span className="text-sm text-slate-500">{isJa ? "税抜金額" : "Subtotal (excl. tax)"}</span>
             <span className="text-sm font-medium">{formatCurrency(tc.subTotalBeforeTax)}</span>
           </div>
-          {tc.nonTaxable > 0 && (
+          {tc.nonTaxable !== 0 && (
             <div className="flex justify-between py-1 border-b border-slate-100">
               <span className="text-xs text-slate-400">{isJa ? "うち非課税" : "Non-taxable"}</span>
               <span className="text-xs text-slate-400">{formatCurrency(tc.nonTaxable)}</span>
