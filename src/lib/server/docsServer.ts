@@ -225,6 +225,40 @@ async function googleAccessToken(): Promise<string> {
   return data.access_token;
 }
 
+/**
+ * 削除する履歴の行をDriveにJSONで残し、ゴミ箱へ入れる（30日以内はLINE秘書の「<番号>を復活して」で戻せる）。
+ * 形式はLINE秘書（iza-line-bot/lib/docTrash.ts）と同じ。失敗したら例外を投げ、削除を止める。
+ */
+export async function backupDeletedRow(id: string): Promise<void> {
+  const r = await sb(`documents?select=*&id=eq.${encodeURIComponent(id)}`);
+  const row = r.ok ? r.body?.[0] : null;
+  if (!row?.doc_number) throw new HttpError(500, "復活用バックアップの元データを取得できません");
+  const token = await googleAccessToken();
+  const meta = {
+    name: `削除済み帳票_${row.doc_number}.json`,
+    mimeType: "application/json",
+    appProperties: { izaDeletedDoc: row.doc_number, izaDeletedNum: String(row.doc_number).replace(/^[A-Za-z]+-/, "") },
+  };
+  const boundary = `izadoctrash${Date.now()}`;
+  const body =
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(row)}\r\n` +
+    `--${boundary}--`;
+  const up = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": `multipart/related; boundary=${boundary}` },
+    body,
+  });
+  const created = await up.json().catch(() => ({}));
+  if (!up.ok || !created.id) throw new HttpError(502, `復活用バックアップの作成に失敗 (${up.status})`);
+  const tr = await fetch(`https://www.googleapis.com/drive/v3/files/${created.id}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ trashed: true }),
+  });
+  if (!tr.ok) throw new HttpError(502, `復活用バックアップの保存に失敗 (${tr.status})`);
+}
+
 export async function uploadPdfToDrive(pdf: Uint8Array, fileName: string, docType: DocType): Promise<{ id: string; webViewLink: string }> {
   const token = await googleAccessToken();
   const boundary = `izaboundary${Date.now()}${Math.random().toString(36).slice(2)}`;
